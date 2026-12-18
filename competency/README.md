@@ -1,20 +1,23 @@
 # Legal Competency Assessment & Development System
 
-Live: https://nasirkhamlichi1-hub.github.io/lad/competency/
+Front end for the system. The API, database schema, tests and Azure scripts are in `../competency-api`.
 
-A working, browser-only build of the competency assessment blueprint: dictionary, job matrix (section × title),
-multi-rater cycles (manager 60 / peer average 35 / self 5), capped attainment, signed gaps, priority matrix,
-draft IDPs (70:20:10), section / department dashboards, career readiness and calibration.
+## Architecture
+- **Front end** (this folder): one static page. The API serves it itself, so the Azure Web App is a complete website. `config.js` sets `window.LCAD_API` when the page is hosted elsewhere (for example on GitHub Pages).
+- **API** (`competency-api`): Node 22, Express and PostgreSQL. The scoring engine (`engine.js`) is shared, and CI checks that both copies are identical.
+- **Azure (UAE North)**: an App Service (B1, Linux) and Azure Database for PostgreSQL Flexible Server (14-day point-in-time backups). These are separate from the CLPD platform.
+- **Deploys**: `.github/workflows/competency.yml` tests against a real PostgreSQL database, then deploys over OIDC. No secrets are stored in GitHub.
 
-## How data moves
-- All HR data is stored in the HR user's browser (localStorage). Nothing is sent to a server. Export backups from Settings.
-- Each rater gets one link that carries their assignment (compressed in the URL fragment, which browsers never send to servers).
-- When a rater submits, the page gives a response code. HR pastes it into the cycle's **Import rater responses**.
+## Roles
+| Role | Sees |
+|---|---|
+| Administrator | Everything, plus accounts |
+| HR | Everything except account management |
+| Section head | Their section's approved results; agrees plans; records pulse checks |
+| Employee | Their own approved results and plan |
+| Rater | Only their own assessment forms, through a personal link (no account) |
 
-## Files
-- `data.js` — illustrative seed (32 competencies, 14 sections, 7 titles, 98 profiles, demo staff). Replace via Settings → Import.
-- `engine.js` — pure calculation functions (also runs in Node for tests).
-- `app.js` — the app.
-
-## Production path
-For real staff data, move storage and sign-in to the CLPD backend (`backend/`) behind UAE Pass, keeping `engine.js` unchanged.
+## Moving to its own web address
+1. In the Azure portal, open the Web App, go to **Custom domains**, and add the domain. The certificate is free and managed by Azure.
+2. Set the app setting `APP_URL` to the new address. Invitation and password links use it.
+3. Add the address to `ALLOWED_ORIGINS` only if you host the front end on a different origin.
