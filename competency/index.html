@@ -71,15 +71,17 @@ details.comp{border-bottom:1px solid var(--line);padding:10px 0}details.comp sum
 .prog{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;font-size:13px;margin:12px 0}.cname{font-size:24px}
 .scale{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.sv{min-width:56px;padding:12px 10px;border:2px solid var(--line);background:#fff;border-radius:10px;font:inherit;font-weight:700;font-size:17px;cursor:pointer;color:var(--navy)}
 .sv.on{background:var(--navy);color:#fff;border-color:var(--navy)}.sv.no{font-size:14px;font-weight:500}
+.rbody.narrow{max-width:460px}.rbody.wide{max-width:1100px}.aiout{background:var(--navys);border-radius:10px;padding:12px 14px;margin-top:10px;line-height:1.6}.coach{background:#fbfaf4;border-color:var(--goldl)}.lnk.light{color:#fff}.top .lnk.light{margin-left:6px}h4{margin:8px 0 4px;color:var(--navy)}
 .hrbar{background:var(--gold);color:#fff;padding:8px 16px;font-size:13px}.hrbar a{color:#fff}
-@media print{.top,.side,.actions,.pulse select,.hrbar{display:none}main{padding:0}.card{break-inside:avoid}}
+@media print{.top,.side,.actions,.pulse select,.rbody.narrow{max-width:460px}.rbody.wide{max-width:1100px}.aiout{background:var(--navys);border-radius:10px;padding:12px 14px;margin-top:10px;line-height:1.6}.coach{background:#fbfaf4;border-color:var(--goldl)}.lnk.light{color:#fff}.top .lnk.light{margin-left:6px}h4{margin:8px 0 4px;color:var(--navy)}
+.hrbar{display:none}main{padding:0}.card{break-inside:avoid}}
 </style>
 </head>
 <body>
 <div id="app"><p style="padding:40px">Loading…</p></div>
-<div id="modal" onclick="if(event.target===this)closeModal()"><div id="modal-box"><button id="modal-x" onclick="closeModal()" aria-label="Close">×</button><div id="modal-body"></div></div></div>
+<div id="modal"><div id="modal-box"><button id="modal-x" aria-label="Close">×</button><div id="modal-body"></div></div></div>
 <div id="toast"></div>
-<script src="data.js"></script>
+<script src="config.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
