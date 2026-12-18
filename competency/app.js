@@ -770,10 +770,13 @@
   function authShell(inner) { $('#app').innerHTML = `<div class="rater">${GOV}<header class="rtop"><b>Legal Competency Assessment &amp; Development</b><span>نظام تقييم وتطوير الكفاءات القانونية</span></header><div class="rbody narrow">${inner}</div>${FOOT}</div>`; }
   function pageLogin() {
     if (window.LCAD_DEMO) {
-      authShell(`<div class="eyebrow">Demonstration</div><h1>Choose a view</h1><p class="muted">Illustrative data only. Everything stays on this device.</p>
-        ${window.LCAD_DEMO.accounts().map(([em, n, d]) => `<button class="rcard demo-acc" data-em="${em}"><div><b>${esc(n)}</b><div class="muted sm">${esc(d)}</div></div><span class="btn">Open</span></button>`).join('')}
-        <p class="muted sm">Raters do not sign in: as HR, open an assessment cycle and choose <b>Open as rater</b>.</p><p><button class="lnk" id="dreset">Reset the demo data</button></p>`);
-      document.querySelectorAll('.demo-acc').forEach(b => b.onclick = async () => { const r = await api('POST', '/api/auth/login', { email: b.dataset.em }); tokenStore.set(r.token); S = null; location.hash = '#/'; await start(); });
+      authShell(`<div class="eyebrow">Demonstration</div><h1>Sign in</h1><p class="muted">Illustrative data only. Nothing you enter leaves this device.</p>
+        <form id="lf" class="card"><label>Username<input id="le" autocomplete="username" autocapitalize="none" required></label><label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
+        <div class="actions"><button class="btn" type="submit">Sign in</button></div><p id="lmsg" class="sm"></p></form>
+        <p class="muted sm">Any username and password opens the HR view. Use <b>head</b> or <b>employee</b> as the username to see a section head's or an employee's dashboard. Raters do not sign in: as HR, open an assessment cycle and choose <b>Open as rater</b>.</p><p><button class="lnk" id="dreset">Reset the demo data</button></p>`);
+      $('#lf').onsubmit = async ev => { ev.preventDefault(); $('#lmsg').textContent = '';
+        try { const r = await api('POST', '/api/auth/login', { email: $('#le').value, password: $('#lp').value }); tokenStore.set(r.token); S = null; location.hash = '#/'; await start(); }
+        catch (e) { $('#lmsg').textContent = e.message; } };
       $('#dreset').onclick = () => { window.LCAD_DEMO.reset(); toast('Demo data reset'); };
       return;
     }
