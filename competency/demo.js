@@ -3,6 +3,7 @@
  * The live system (Azure) replaces this file's role with the real API. */
 (function () {
   'use strict';
+  if (/github\.io$/.test(location.hostname)) window.LCAD_API = 'demo';
   if (window.LCAD_API !== 'demo') return;
   const E = window.ENGINE, KEY = 'lcad.demo.v3';
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -38,7 +39,7 @@
     const S = clone(window.SEED);
     DB = { groups: S.groups, policy: policy0(), competencies: S.competencies, sections: S.sections, titles: S.titles, profiles: S.profiles, employees: S.employees,
       interventions: S.interventions, courses: [], cycles: [], idps: {}, pulses: [], audit: [], demo: true,
-      users: [{ id: 1, email: 'hr@demo', name: 'HR Administrator', role: 'admin', employee_id: null },
+      users: [{ id: 4, email: 'tarek', name: 'Tarek', role: 'admin', employee_id: null }, { id: 1, email: 'hr@demo', name: 'HR Administrator', role: 'admin', employee_id: null },
         { id: 2, email: 'head@demo', name: 'Aisha H.', role: 'head', employee_id: 'E001' }, { id: 3, email: 'employee@demo', name: 'Khalid C.', role: 'employee', employee_id: 'E004' }] };
     const LEGAL = new Set(['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08', 'C12', 'C15']);
     DB.competencies.forEach(c => {
@@ -108,7 +109,10 @@
   function handle(method, path, body) {
     const p = path.replace(/^\/api/, ''), seg = p.split('/').filter(Boolean);
     const M = (m, re) => method === m && re.test(p);
-    if (M('POST', /^\/auth\/login$/)) { const u = DB.users.find(x => x.email === String(body.email).toLowerCase()); if (!u) fail('Choose one of the demo accounts', 401); audit(u.email, 'login'); return { token: 'demo:' + u.email, user: { id: u.id, email: u.email, name: u.name, role: u.role, employeeId: u.employee_id } }; }
+    if (M('POST', /^\/auth\/login$/)) { const name = String(body.email || '').trim().toLowerCase(), alias = { head: 'head@demo', employee: 'employee@demo', hr: 'hr@demo' };
+      if (!name || !String(body.password || '')) fail('Enter a username and password', 401);
+      let u = DB.users.find(x => x.email === (alias[name] || name));
+      if (!u) { u = { id: DB.users.length + 10, email: name, name: name.charAt(0).toUpperCase() + name.slice(1), role: 'admin', employee_id: null }; DB.users.push(u); save(); } audit(u.email, 'login'); return { token: 'demo:' + u.email, user: { id: u.id, email: u.email, name: u.name, role: u.role, employeeId: u.employee_id } }; }
     if (M('POST', /^\/auth\/(forgot|password)$/)) fail('Passwords are not used in the demo');
     if (seg[0] === 'rate') {
       const { c, rid, mine } = fromToken(seg[1]);
@@ -168,7 +172,7 @@
     fail('Not available in the demo');
   }
   window.LCAD_DEMO = {
-    request: async (method, path, body) => { if (!DB) load(); return clone(handle(method, path, body ? clone(body) : {}) || {}); },
+    request: async (method, path, body) => { if (!DB) load(); if (DB && !DB.users.some(x => x.email === 'tarek')) DB.users.unshift({ id: 4, email: 'tarek', name: 'Tarek', role: 'admin', employee_id: null }); return clone(handle(method, path, body ? clone(body) : {}) || {}); },
     accounts: () => [['hr@demo', 'HR administrator', 'Everything: dashboards, intelligence, cycles, settings'], ['head@demo', 'Section head — Aisha H.', 'Her own results, her team and their plans'], ['employee@demo', 'Employee — Khalid C.', 'His own skills map, courses and plan']],
     reset: () => { localStorage.removeItem(KEY); localStorage.removeItem('lcad.token'); seed(); },
   };
