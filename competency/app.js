@@ -7,6 +7,7 @@
   const E = window.ENGINE, KEY = 'lcad.v1';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const GOV = `<div class="gov"><img class="dg" src="https://legal.dubai.gov.ae/assets/govlogo/gov_new.svg" alt="Government of Dubai"><img class="lad" src="https://legal.dubai.gov.ae/assets/govlogo/ladlogo.svg" alt="The Government of Dubai Legal Affairs Department"></div>`, FOOT = `<footer class="foot">© 2026 The Government of Dubai Legal Affairs Department · 800 523 · legal.dubai.gov.ae</footer>`;
   const pct = x => x == null || isNaN(x) ? '—' : (x * 100).toFixed(1) + '%';
   const f2 = x => x == null ? '—' : Number(x).toFixed(2);
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -29,7 +30,7 @@
     if (!r.ok) throw new Error(j.error || 'Request failed (' + r.status + ')');
     return j;
   }
-  const COLL = { competencies: 'id', sections: 'id', titles: 'id', employees: 'id', interventions: 'id' };
+  const COLL = { competencies: 'id', sections: 'id', titles: 'id', employees: 'id', interventions: 'id', courses: 'id' };
   function snapshotOf(st) {
     const o = {};
     for (const [c, k] of Object.entries(COLL)) o[c] = Object.fromEntries((st[c] || []).map(x => [x[k], JSON.stringify(x)]));
@@ -56,7 +57,7 @@
     if (now.policy !== synced.policy) ops.push({ collection: 'policy', value: S.policy });
     if (!ops.length) return;
     // groups and titles/sections first so references resolve; deletes last
-    const order = ['groups', 'policy', 'sections', 'titles', 'competencies', 'profiles', 'employees', 'interventions', 'idps'];
+    const order = ['groups', 'policy', 'sections', 'titles', 'competencies', 'profiles', 'employees', 'interventions', 'courses', 'idps'];
     ops.sort((a, b) => (!!a.delete - !!b.delete) || order.indexOf(a.collection) - order.indexOf(b.collection));
     setSaving(true);
     try { await api('POST', '/api/sync', { ops }); synced = now; setSaving(false); }
@@ -154,17 +155,17 @@
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { prompt('Copy this:', text); } }
 
   const NAV = [
-    ['', 'Overview'], ['sections', 'Sections'], ['people', 'People'], ['cycles', 'Assessment cycles'],
+    ['', 'Overview'], ['intel', 'Intelligence'], ['sections', 'Sections'], ['people', 'People'], ['cycles', 'Assessment cycles'],
     ['dictionary', 'Competency dictionary'], ['profiles', 'Job profiles'], ['library', 'Development library'], ['finder', 'Skills finder'], ['admin', 'Accounts & audit'], ['settings', 'Settings & data'],
   ];
   function shell(route, body) {
     const c = cycle();
-    $('#app').innerHTML = `
+    $('#app').innerHTML = `${GOV}
       <header class="top"><div class="brand"><b>Legal Competency Assessment &amp; Development</b><span class="ar">نظام تقييم وتطوير الكفاءات القانونية</span></div>
         <div class="top-r"><span class="muted sm" id="savestate">All changes saved</span>${S.cycles.length ? `<label class="muted">Cycle</label><select id="cyc">${S.cycles.map(x => `<option value="${x.id}" ${c && x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}<span class="muted">${esc(ME.name || ME.email)}</span><button class="lnk light" data-signout>Sign out</button></div></header>
       <div class="wrap"><nav class="side">${NAV.map(([r, l]) => `<a href="#/${r}" class="${route === r ? 'on' : ''}">${l}</a>`).join('')}
         ${S.demo ? '<div class="demo">Illustrative demo data. Clear it and load your own under Settings &amp; data.</div>' : ''}</nav>
-        <main>${body}</main></div>`;
+        <main>${body}</main></div>${FOOT}`;
     const sel = $('#cyc'); if (sel) sel.onchange = () => { S.ui.cycleId = sel.value; save(); router(); };
   }
   const kpi = (v, l, sub) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
@@ -173,6 +174,36 @@
   const provisional = c => c.status !== 'approved' ? `<div class="banner">Provisional results — <b>${esc(c.name)}</b> has not been approved. Review calibration before approving.</div>` : '';
   const pill = (t, cls) => `<span class="pill ${cls || ''}">${t}</span>`;
   const prioPill = p => p ? pill('P' + p, 'p' + p) : '';
+
+  /* ───────────── skills map: the ideal profile for the job (gold) against demonstrated levels (ink) ───────────── */
+  function skillMap(rows) {
+    const n = rows.length; if (n < 3) return '';
+    const W = 640, H = 560, cx = W / 2, cy = H / 2 + 6, R = 190;
+    const pt = (i, v) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / n, r = R * Math.max(0, Math.min(3, v)) / 3; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const poly = vals => vals.map((v, i) => pt(i, v).map(x => x.toFixed(1)).join(',')).join(' ');
+    const rings = [1, 2, 3].map(l => `<polygon points="${poly(rows.map(() => l))}" fill="none" stroke="#E8E8E8"/><text x="${cx + 4}" y="${cy - R * l / 3 + 12}" font-size="10" fill="#999">L${l}</text>`).join('');
+    const spokes = rows.map((_, i) => { const [x, y] = pt(i, 3); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#E8E8E8"/>`; }).join('');
+    const ideal = `<polygon points="${poly(rows.map(r => r.req))}" fill="rgba(156,119,31,.14)" stroke="#9C771F" stroke-width="2" stroke-dasharray="6 4"/>`;
+    const act = `<polygon points="${poly(rows.map(r => r.status === 'assessed' ? r.actual : 0))}" fill="rgba(26,23,28,.10)" stroke="#1A171C" stroke-width="2"/>`;
+    const dots = rows.map((r, i) => { if (r.status !== 'assessed') return ''; const [x, y] = pt(i, r.actual); const gap = r.shortage > 0;
+      return `<circle cx="${x}" cy="${y}" r="${gap ? 5 : 4}" fill="${gap ? (r.critical ? '#DC3131' : '#F58C1F') : '#1A171C'}"><title>${esc(r.en)}: ${f2(r.actual)} of ${r.req}</title></circle>`; }).join('');
+    const labels = rows.map((r, i) => { const [x, y] = pt(i, 3.55), anchor = Math.abs(x - cx) < 20 ? 'middle' : x > cx ? 'start' : 'end';
+      const name = r.en.length > 22 ? r.en.slice(0, 21) + '…' : r.en, gap = r.status === 'assessed' && r.shortage > 0;
+      return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="11.5" font-weight="${r.critical ? 700 : 400}" fill="${r.status !== 'assessed' ? '#999' : gap ? '#70550F' : '#1A171C'}">${esc(name)}${r.status !== 'assessed' ? ' ?' : ''}</text>`; }).join('');
+    return `<svg class="skillmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Skills map">${rings}${spokes}${ideal}${act}${dots}${labels}</svg>
+      <div class="legend"><span class="lg ideal"></span>Ideal profile for the job <span class="lg actual"></span>Demonstrated level <span class="dot crit"></span>Critical gap <span class="dot gap"></span>Gap · bold = critical competency · ? = not yet assessed</div>`;
+  }
+  function courseList(items) {
+    const withC = items.filter(r => r.courses && r.courses.length);
+    if (!withC.length) return '<p class="muted">No gaps that need a course. Consider stretch goals for the next role.</p>';
+    return withC.map(r => `<div class="rec"><div class="rec-h">${prioPill(r.priority)} <b>${esc(r.en)}</b> <span class="muted sm">${f2(r.actual)} → ${r.req}</span></div>
+      ${r.courses.map(c => `<a class="course" href="${esc(c.url || '#')}" target="_blank" rel="noopener"><span class="prov ${c.provider === 'CLPD' ? 'clpd' : c.provider.startsWith('LinkedIn') ? 'li' : ''}">${esc(c.provider)}</span><span>${esc(c.title)}<span class="muted sm"> · ${esc(c.duration || '')}</span></span></a>`).join('')}</div>`).join('');
+  }
+  function recommendLocal(compId, actual, req) {
+    const step = Math.min(3, Math.max(1, Math.floor((actual || 0) + 1e-9) + 1));
+    return (S.courses || []).filter(c => (c.compIds || []).includes(compId) && c.to >= Math.min(req, step) && c.from <= step)
+      .sort((a, b) => (b.provider === 'CLPD') - (a.provider === 'CLPD') || Math.abs(a.to - req) - Math.abs(b.to - req)).slice(0, 4);
+  }
 
   /* ───────────── pages ───────────── */
   function pageOverview() {
@@ -265,6 +296,8 @@
     shell('people', `${provisional(c)}<p class="crumb"><a href="#/section/${e.sectionId}">${esc(sectionOf(e.sectionId).en)}</a></p><h1>${esc(e.name)}</h1><p class="muted">${esc(titleOf(e.titleId).en)} · ${esc(sectionOf(e.sectionId).en)}</p>
       <div class="kpis">${kpi(pct(sc.fit), 'Overall competency fit')}${kpi(`${sc.assessed}/${sc.total}`, 'Competencies assessed')}${kpi(sc.gaps, 'Competencies with gaps')}${kpi(sc.criticalGaps, 'Critical gaps')}</div>
       <div class="actions"><a class="btn" href="#/idp/${eid}">Development plan</a></div>
+      <div class="grid2 map2"><section class="card"><h3>Skills map</h3>${skillMap(sc.rows.map(r => ({ ...r, en: comp(r.compId).en })))}</section>
+        <section class="card"><h3>Recommended courses</h3>${courseList(sc.rows.filter(r => r.shortage > 0).sort((a, b) => a.priority - b.priority || b.shortage - a.shortage).slice(0, 6).map(r => ({ ...r, en: comp(r.compId).en, courses: recommendLocal(r.compId, r.actual, r.req) })))}</section></div>
       <section class="card"><h3>Required vs actual proficiency</h3><table class="t"><thead><tr><th>Competency</th><th>Required</th><th>Actual</th><th>Gap</th><th>Attainment</th><th></th></tr></thead><tbody>${rows}</tbody></table>
         <p class="muted sm">Attainment is capped at the required level, so strength in one competency cannot hide a gap in another. The uncapped actual level is kept for mentoring and succession.</p></section>
       <div class="grid2"><section class="card"><h3>By competency group</h3>${grp}</section><section class="card"><h3>Career readiness</h3>${ready}</section></div>
@@ -466,7 +499,8 @@
     const list = S.interventions.filter(i => i.compId === cf);
     shell('library', `<h1>Development intervention library</h1><p class="muted">Plans are drafted from this library by competency and proficiency step. Items tagged CLPD can point at courses on the CLPD portal.</p>
       <div class="actions"><select id="lc">${S.competencies.map(k => `<option value="${k.id}" ${k.id === cf ? 'selected' : ''}>${esc(k.en)}</option>`).join('')}</select><button class="btn" id="addi">Add intervention</button></div>
-      ${[[1, 2], [2, 3]].map(([f, t]) => `<section class="card"><h3>Level ${f} → Level ${t}</h3>${list.filter(i => i.from === f && i.to === t).map(i => `<div class="act"><span class="mode m${i.mode}">${i.mode}%</span><span>${esc(i.text)}${i.clpd ? ' ' + pill('CLPD', 'clpd') : ''}<div class="muted sm">Evidence: ${esc(i.evidence)} · ${i.days} days</div></span><button class="lnk" data-ei="${i.id}">Edit</button></div>`).join('') || '<p class="muted">None yet.</p>'}</section>`).join('')}`);
+      ${[[1, 2], [2, 3]].map(([f, t]) => `<section class="card"><h3>Level ${f} → Level ${t}</h3>${list.filter(i => i.from === f && i.to === t).map(i => `<div class="act"><span class="mode m${i.mode}">${i.mode}%</span><span>${esc(i.text)}${i.clpd ? ' ' + pill('CLPD', 'clpd') : ''}<div class="muted sm">Evidence: ${esc(i.evidence)} · ${i.days} days</div></span><button class="lnk" data-ei="${i.id}">Edit</button></div>`).join('') || '<p class="muted">None yet.</p>'}</section>`).join('')}${coursesSection(cf)}`);
+    wireCourses(cf);
     $('#lc').onchange = ev => { S.ui.lib = ev.target.value; save(); router(); };
     const edit = id => {
       const i = id ? S.interventions.find(x => x.id === id) : { id: uid('I'), compId: cf, from: 1, to: 2, mode: '70', text: '', evidence: '', days: 90, clpd: false };
@@ -495,7 +529,7 @@
         <label class="chk"><input type="checkbox" id="sr" ${p.showReqToRaters ? 'checked' : ''}> Show the required level to raters <span class="muted sm">(off by default: seeing the target anchors ratings towards it)</span></label>
         <div class="actions"><button class="btn" id="savep">Save policy</button></div></section>
       <section class="card"><h3>Import your data</h3><p class="muted sm">CSV or Excel (.xlsx). Download a template, fill it, import. Importing replaces that list.</p>
-        ${[['employees', 'Employees'], ['matrix', 'Job competency matrix'], ['dictionary', 'Competency dictionary']].map(([k, l]) => `<div class="imp"><b>${l}</b><button class="lnk" data-tpl="${k}">Template</button><input type="file" data-imp="${k}" accept=".csv,.xlsx,.xls,.xlsm"></div>`).join('')}</section>
+        ${[['employees', 'Employees'], ['matrix', 'Job competency matrix'], ['dictionary', 'Competency dictionary'], ['courses', 'Course catalogue (adds to it)']].map(([k, l]) => `<div class="imp"><b>${l}</b><button class="lnk" data-tpl="${k}">Template</button><input type="file" data-imp="${k}" accept=".csv,.xlsx,.xls,.xlsm"></div>`).join('')}</section>
       <section class="card"><h3>Data</h3><p class="muted sm">Everything is stored in the Department's database on Azure (UAE North), with automatic daily backups kept for 7 days. You can also download a full export at any time.</p>
         <div class="actions"><button class="btn" id="exp">Download full export</button>${ME.role === 'admin' && S.demo ? '<button class="btn ghost danger" id="clear">Clear demo data</button>' : ''}</div></section>`);
     $('#savep').onclick = () => {
@@ -515,6 +549,7 @@
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
   const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
   const TEMPLATES = {
+    courses: () => csv([['provider', 'title', 'url', 'competency_ids', 'from_level', 'to_level', 'duration'], ['LinkedIn Learning', 'Legal Writing: Drafting Contracts', 'https://www.linkedin.com/learning/...', 'C01;C05', 2, 3, '1h 20m']]),
     employees: () => csv([['employee_id', 'name', 'email', 'section', 'job_title', 'manager_id'], ...S.employees.slice(0, 3).map(e => [e.id, e.name, e.email, sectionOf(e.sectionId).en, titleOf(e.titleId).en, e.managerId || ''])]),
     matrix: () => csv([['section', 'job_title', 'competency_id', 'required_level', 'critical'], ...Object.entries(S.profiles).slice(0, 2).flatMap(([k, p]) => { const [s, t] = k.split('|'); return Object.entries(p.req).map(([c, v]) => [sectionOf(s).en, titleOf(t).en, c, v, p.critical.includes(c) ? 'yes' : '']); })]),
     dictionary: () => csv([['competency_id', 'group', 'name_en', 'name_ar', 'definition', 'level1', 'level2', 'level3'], ...S.competencies.slice(0, 2).map(k => [k.id, S.groups.find(g => g.id === k.group).en, k.en, k.ar, k.def, k.levels[1].join('; '), k.levels[2].join('; '), k.levels[3].join('; ')])]),
@@ -526,6 +561,11 @@
   }
   const findOrAdd = (list, name, mk) => { let x = list.find(i => i.en.toLowerCase() === name.toLowerCase()); if (!x) { x = mk(); list.push(x); } return x; };
   const IMPORTERS = {
+    courses(rows) {
+      const add = rows.filter(r => r.title && r.competency_ids).map(r => ({ id: uid('CO'), provider: r.provider || 'Other', title: r.title, url: /^https:\/\//.test(r.url) ? r.url : '', compIds: r.competency_ids.split(/[;, ]+/).filter(id => S.competencies.some(k => k.id === id)),
+        from: Math.min(3, Math.max(1, +r.from_level || 1)), to: Math.min(3, Math.max(1, +r.to_level || 3)), duration: r.duration || '', language: 'EN' })).filter(c => c.compIds.length);
+      S.courses = [...(S.courses || []), ...add]; return `${add.length} courses added`;
+    },
     employees(rows) {
       S.employees = rows.filter(r => r.name).map((r, i) => ({ id: r.employee_id || 'E' + (i + 1), name: r.name, email: r.email,
         sectionId: findOrAdd(S.sections, r.section || 'Unassigned', () => ({ id: uid('S'), en: r.section || 'Unassigned', dept: '', focus: [] })).id,
@@ -559,17 +599,17 @@
   ];
   async function routeRater(token) {
     let P;
-    const fail = msg => { $('#app').innerHTML = `<div class="rater"><header class="rtop"><b>Legal Affairs Department</b><span>Competency Assessment System</span></header><div class="rbody"><h1>Link not available</h1><p>${esc(msg)}</p></div></div>`; };
+    const fail = msg => { $('#app').innerHTML = `<div class="rater">${GOV}<header class="rtop"><b>Legal Affairs Department</b><span>Competency Assessment System</span></header><div class="rbody"><h1>Link not available</h1><p>${esc(msg)}</p></div></div>`; };
     try { P = await api('GET', '/api/rate/' + token); } catch (e) { return fail(e.message); }
     const st = { cur: null, idx: 0 }, key = 'lcad.for.' + P.c.id + '.' + P.r.id;
     const LV = ['Beginner', 'Intermediate', 'Advanced'];
     const roleLabel = r => ({ manager: 'Manager assessment', peer: 'Peer assessment', self: 'Self-assessment' }[r]);
     const has = (it, k) => it.answers[k] && 'v' in it.answers[k];
     const answered = it => it.comps.filter(([k]) => has(it, k)).length;
-    const top = right => `<header class="rtop">${right || '<b>Legal Affairs Department</b>'}<span>Competency Assessment System</span></header>`;
+    const top = right => GOV + `<header class="rtop">${right || '<b>Legal Affairs Department</b>'}<span>Competency Assessment System</span></header>`;
     function intro() {
       $('#app').innerHTML = `<div class="rater">${top()}<div class="rbody"><h1>Before you start: rating well</h1>
-        <p>Raters across the Department are prone to the same five errors. Two minutes on them makes every rating fairer.</p>
+        <p>Experienced raters are prone to the same five errors. Two minutes on them makes every rating fairer.</p>
         ${BIASES.map(([n, d], i) => `<div class="rcard"><div><b>${i + 1}. ${n}</b><div class="sm">${d}</div></div></div>`).join('')}
         <section class="card"><h3>A worked example</h3><p class="sm"><b>Legal Drafting.</b> A colleague drafts strong routine letters but needed heavy rework on the last two complex submissions. The descriptors for Level 3 include "drafts complex and sensitive documents". The evidence supports <b>2 or 2.5</b>, not 3, however good the routine work is.</p></section>
         <div class="actions"><button class="btn" id="go">I understand — show my assessments</button></div></div></div>`;
@@ -632,8 +672,98 @@
     seen || P.c.closed ? landing() : intro();
   }
 
+  /* ───────────── intelligence: signals the data is already telling HR ───────────── */
+  function insights(c) {
+    const R = results(c), out = [], prevC = S.cycles.filter(x => x.created < c.created).pop(), P = prevC ? results(prevC) : null;
+    const name = id => esc(emp(id).name), cname = id => esc(comp(id).en);
+    // 1. key-person risk
+    const bySec = {}; keyPersonRisks(c).forEach(k => (bySec[k.sid] = bySec[k.sid] || []).push(k));
+    Object.entries(bySec).forEach(([sid, ks]) => { const solo = ks.filter(k => k.holders.length), none = ks.filter(k => !k.holders.length);
+      out.push({ sev: 3, kind: 'Key-person risk', text: `<b>${esc(sectionOf(sid).en)}</b>: ${ks.length} Level 3 competenc${ks.length > 1 ? 'ies rest' : 'y rests'} on one person or nobody.`
+        + (solo.length ? ` Single holders: ${solo.map(k => `${cname(k.compId)} (${name(k.holders[0])})`).join(', ')}.` : '') + (none.length ? ` No holder: ${none.map(k => cname(k.compId)).join(', ')}.` : ''),
+        act: 'Pair a successor with each single holder now, and fast-track the strongest Level 2 people where there is no holder.' }); });
+    // 2. promotion-ready talent the grade structure hides
+    Object.keys(R.byEmp).forEach(eid => { const rd = readiness(c, eid).filter(x => !x.current); const next = rd[0];
+      if (next && next.score.fit >= 0.9 && next.score.coverage >= 0.8) out.push({ sev: 2, kind: 'Hidden talent', text: `${name(eid)} already meets ${pct(next.score.fit)} of the ${esc(next.title.en)} profile.`, act: 'Give a stretch assignment at the next grade, or add to the succession bench.', eid }); });
+    // 3. momentum: per-competency change between matched employees
+    if (P) {
+      const delta = {}; Object.entries(R.byEmp).forEach(([eid, x]) => { const y = P.byEmp[eid]; if (!y) return;
+        Object.entries(x.levels).forEach(([k, L]) => { const M = y.levels[k]; if (L.status === 'assessed' && M && M.status === 'assessed') (delta[k] = delta[k] || []).push(L.actual - M.actual); }); });
+      const mom = Object.entries(delta).filter(([, d]) => d.length >= 5).map(([k, d]) => ({ k, m: E.mean(d), n: d.length })).sort((a, b) => a.m - b.m);
+      mom.slice(0, 2).filter(x => x.m < 0.05).forEach(x => out.push({ sev: 2, kind: 'Stalling capability', text: `<b>${cname(x.k)}</b> moved ${x.m >= 0 ? '+' : ''}${x.m.toFixed(2)} levels across ${x.n} people since ${esc(prevC.name)}.`, act: 'Current development is not working for this competency; change the intervention mix, not just the volume.' }));
+      mom.slice(-2).reverse().filter(x => x.m > 0.25).forEach(x => out.push({ sev: 1, kind: 'Fastest improvement', text: `<b>${cname(x.k)}</b> improved ${x.m.toFixed(2)} levels on average across ${x.n} people.`, act: 'Find out what worked and reuse it for the stalling competencies.' }));
+      // 4. individuals declining on critical competencies
+      Object.entries(R.byEmp).forEach(([eid, x]) => { const y = P.byEmp[eid]; if (!y) return;
+        x.score.rows.filter(r => r.critical && r.status === 'assessed').forEach(r => { const M = y.levels[r.compId]; if (M && M.status === 'assessed' && r.actual - M.actual <= -0.4)
+          out.push({ sev: 3, kind: 'Declining on a critical skill', text: `${name(eid)} fell from ${f2(M.actual)} to ${f2(r.actual)} in <b>${cname(r.compId)}</b>.`, act: 'Talk before assuming capability loss: workload, role change and rater change all show up this way.', eid }); }); });
+    }
+    // 5. rater bias
+    E.calibration(c).raters.filter(r => r.flag).forEach(r => out.push({ sev: 1, kind: 'Rater pattern', text: `${name(r.raterId)} rates ${Math.abs(r.bias).toFixed(2)} levels ${r.flag === 'lenient' ? 'above' : 'below'} other raters across ${r.n} comparisons.`, act: 'A short calibration conversation before approval.' }));
+    // 6. forecast coverage
+    return out.sort((a, b) => b.sev - a.sev);
+  }
+  function forecast(c) {
+    const prevC = S.cycles.filter(x => x.created < c.created).pop(); if (!prevC) return null;
+    const R = results(c), P = results(prevC), rows = [];
+    S.competencies.forEach(k => {
+      const now = [], gapNow = [], d = [];
+      Object.entries(R.byEmp).forEach(([eid, x]) => { const r = x.score.rows.find(z => z.compId === k.id && z.status === 'assessed'); if (!r) return; gapNow.push(r.shortage);
+        const M = P.byEmp[eid] && P.byEmp[eid].levels[k.id]; if (M && M.status === 'assessed') d.push(r.actual - M.actual); });
+      if (gapNow.length < 4) return;
+      const g = E.mean(gapNow), m = d.length ? E.mean(d) : 0, next = Math.max(0, g - m);
+      rows.push({ k, g, m, next, closes: m > 0 ? Math.ceil(g / m) : null });
+    });
+    return { prev: prevC, rows: rows.sort((a, b) => b.next - a.next) };
+  }
+  function pageIntel() {
+    const c = cycle(); if (!c) return shell('intel', '<h1>Intelligence</h1><p>No cycle yet.</p>');
+    const ins = insights(c), fc = forecast(c), sevName = ['', 'Signal', 'Watch', 'Act'];
+    shell('intel', `<div class="eyebrow">Capability intelligence</div><h1>What the data is telling you</h1><p class="muted">${esc(c.name)} · recalculated live from every submitted rating</p>
+      ${askBox()}
+      ${AI_ON ? '<section class="card"><h3>Briefing</h3><div id="brief"><button class="btn ghost" id="briefgo">Write this month\'s capability briefing</button><span class="muted sm"> A one-page narrative for the Director, drafted from the signals below.</span></div></section>' : ''}
+      <section class="card"><h3>${ins.length} signals</h3>${ins.slice(0, 30).map(i => `<div class="sig s${i.sev}"><div><span class="pill sev${i.sev}">${sevName[i.sev]}</span> <b>${i.kind}</b></div><div>${i.text}${i.eid ? ` <a href="#/employee/${i.eid}">Open dashboard</a>` : ''}</div><div class="muted sm">${esc(i.act)}</div></div>`).join('') || '<p class="muted">No signals.</p>'}</section>
+      ${fc ? `<section class="card"><h3>Gap forecast to the next cycle</h3><p class="muted sm">Average shortfall per person now, the rate it moved since ${esc(fc.prev.name)}, and where it lands next cycle if nothing changes.</p>
+        <table class="t"><thead><tr><th>Competency</th><th>Average gap now</th><th>Change per cycle</th><th>Next cycle</th><th>Closes in</th></tr></thead><tbody>
+        ${fc.rows.slice(0, 15).map(r => `<tr><td>${esc(r.k.en)}</td><td>${f2(r.g)}</td><td class="${r.m > 0 ? 'pos' : 'neg'}">${r.m > 0 ? '−' : '+'}${Math.abs(r.m).toFixed(2)}</td><td><b>${f2(r.next)}</b></td><td>${r.g < 0.01 ? 'closed' : r.closes ? r.closes + ' cycle' + (r.closes > 1 ? 's' : '') : '<span class="neg">widening</span>'}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      <div class="actions"><a class="btn ghost" href="#/finder">Skills finder</a><a class="btn ghost" href="#/calibration/${c.id}">Calibration review</a></div>`);
+    wireAsk();
+    if ($('#briefgo')) $('#briefgo').onclick = async () => {
+      $('#brief').innerHTML = '<p class="muted">Drafting…</p>';
+      const plain = ins.slice(0, 20).map(i => `${i.kind}: ${i.text.replace(/<[^>]+>/g, '')} Suggested: ${i.act}`).join('\n');
+      try { const r = await api('POST', '/api/ai/ask', { cycleId: c.id, question: 'Write a one-page capability briefing for the Director General in British English: three headline findings, the two biggest risks, and three decisions needed this quarter. Use these computed signals as well as the data:\n' + plain });
+        $('#brief').innerHTML = `<div class="aiout">${esc(r.answer).replace(/\n/g, '<br>')}</div><div class="actions"><button class="btn ghost" id="bcp">Copy</button></div><p class="muted sm">Drafted by AI from this cycle's figures. Check before circulating.</p>`;
+        $('#bcp').onclick = () => copy(r.answer);
+      } catch (e) { $('#brief').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    };
+  }
+
+  /* ───────────── course catalogue (in the development library) ───────────── */
+  function coursesSection(cf) {
+    const list = (S.courses || []).filter(x => (x.compIds || []).includes(cf));
+    return `<section class="card"><h3>Courses for this competency</h3><p class="muted sm">Recommended on staff dashboards for matching gaps, CLPD first. Add specific LinkedIn Learning courses here, or import your LinkedIn Learning catalogue export under Settings &amp; data.</p>
+      ${list.map(x => `<div class="course"><span class="prov ${x.provider === 'CLPD' ? 'clpd' : x.provider.startsWith('LinkedIn') ? 'li' : ''}">${esc(x.provider)}</span><span style="flex:1">${esc(x.title)} <span class="muted sm">L${x.from}→L${x.to} · ${esc(x.duration || '')}</span></span><button class="lnk" data-ec2="${x.id}">Edit</button></div>`).join('') || '<p class="muted">None yet.</p>'}
+      <div class="actions"><button class="btn ghost" id="addcourse">Add course</button></div></section>`;
+  }
+  function wireCourses(cf) {
+    const edit = id => {
+      const x = id ? S.courses.find(y => y.id === id) : { id: uid('CO'), provider: 'LinkedIn Learning', title: '', url: '', compIds: [cf], from: 1, to: 3, duration: '', language: 'EN' };
+      modal(`<h2>${id ? 'Edit' : 'Add'} course</h2><label>Provider<select id="co-p">${['CLPD', 'LinkedIn Learning', 'Other'].map(p => `<option ${p === x.provider ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+        <label>Title<input id="co-t" value="${esc(x.title)}"></label><label>Link (https://)<input id="co-u" value="${esc(x.url || '')}"></label>
+        <div class="form3"><label>From level<select id="co-f">${[1, 2, 3].map(l => `<option ${l === x.from ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>To level<select id="co-to">${[1, 2, 3].map(l => `<option ${l === x.to ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Duration<input id="co-d" value="${esc(x.duration || '')}"></label></div>
+        <label>Competencies it develops</label><div class="checks">${S.competencies.map(k => `<label class="chk"><input type="checkbox" value="${k.id}" ${(x.compIds || []).includes(k.id) ? 'checked' : ''}> ${esc(k.en)}</label>`).join('')}</div>
+        <div class="actions"><button class="btn" id="co-ok">Save</button>${id ? '<button class="btn ghost danger" id="co-del">Delete</button>' : ''}</div>`);
+      $('#co-ok').onclick = () => { Object.assign(x, { provider: $('#co-p').value, title: $('#co-t').value.trim(), url: $('#co-u').value.trim(), from: +$('#co-f').value, to: +$('#co-to').value, duration: $('#co-d').value.trim(),
+        compIds: [...document.querySelectorAll('.checks input:checked')].map(i => i.value) });
+        if (!x.title) return toast('Title is required'); if (x.url && !/^https:\/\//.test(x.url)) return toast('Links must start with https://');
+        if (!id) (S.courses = S.courses || []).push(x); save(); closeModal(); router(); };
+      if ($('#co-del')) $('#co-del').onclick = () => { S.courses = S.courses.filter(y => y.id !== id); save(); closeModal(); router(); };
+    };
+    $('#addcourse').onclick = () => edit(null);
+    document.querySelectorAll('[data-ec2]').forEach(b => b.onclick = () => edit(b.dataset.ec2));
+  }
+
   /* ───────────── sign-in ───────────── */
-  function authShell(inner) { $('#app').innerHTML = `<div class="rater">${'<header class="rtop"><b>Legal Affairs Department</b><span>Competency Assessment &amp; Development</span></header>'}<div class="rbody narrow">${inner}</div></div>`; }
+  function authShell(inner) { $('#app').innerHTML = `<div class="rater">${GOV}<header class="rtop"><b>Legal Competency Assessment &amp; Development</b><span>نظام تقييم وتطوير الكفاءات القانونية</span></header><div class="rbody narrow">${inner}</div>${FOOT}</div>`; }
   function pageLogin() {
     authShell(`<h1>Sign in</h1><p class="muted">Legal Competency Assessment &amp; Development System</p><span class="ar">نظام تقييم وتطوير الكفاءات القانونية</span>
       <form id="lf" class="card"><label>Email<input id="le" type="email" autocomplete="username" required></label><label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
@@ -735,7 +865,7 @@
   async function pageMy(eid) {
     const v = await api('GET', eid ? '/api/people/' + eid : '/api/my').catch(e => ({ error: e.message }));
     const nav = `<header class="top"><div class="brand"><b>Legal Competency Assessment &amp; Development</b><span class="ar">نظام تقييم وتطوير الكفاءات القانونية</span></div><div class="top-r"><span class="muted">${esc(ME.name || ME.email)}</span><button class="lnk light" data-signout>Sign out</button></div></header>`;
-    const body = inner => { $('#app').innerHTML = `${nav}<div class="rbody wide">${inner}</div>`; };
+    const body = inner => { $('#app').innerHTML = `${GOV}${nav}<div class="rater"><div class="rbody wide">${inner}</div></div>${FOOT}`; };
     if (v.error) return body(`<p>${esc(v.error)}</p>`);
     if (!v.employee) return body('<h1>Welcome</h1><p>Your account is not linked to an employee record yet. Please contact HR.</p>');
     const isSelf = !eid;
@@ -745,6 +875,8 @@
       const rows = [...v.rows].sort((a, b) => (a.priority || 9) - (b.priority || 9));
       html += `<p class="muted">${esc(v.cycle.name)}${v.cycle.approved ? '' : ' · provisional'}</p>
         <div class="kpis">${kpi(pct(v.score.fit), 'Overall competency fit')}${kpi(`${v.score.assessed}/${v.score.total}`, 'Competencies assessed')}${kpi(v.score.gaps, 'With gaps')}${kpi(v.score.criticalGaps, 'Critical gaps')}</div>
+        <div class="grid2 map2"><section class="card"><h3>My skills map</h3>${skillMap(v.rows)}</section>
+          <section class="card"><h3>Recommended courses</h3>${courseList(v.rows.filter(r => r.shortage > 0).sort((a, b) => a.priority - b.priority || b.shortage - a.shortage).slice(0, 6))}</section></div>
         <section class="card"><h3>Required vs demonstrated</h3>${rows.map(r => r.status !== 'assessed' ? bar(`${esc(r.en)} <span class="ar sm">${r.ar}</span>`, null, { text: 'not assessed', cls: 'na' })
           : bar(`${esc(r.en)} ${r.critical ? pill('critical', 'crit') : ''} ${prioPill(r.priority)}<span class="ar sm">${r.ar}</span>`, r.attainment, { text: `${f2(r.actual)} / ${r.req}` })).join('')}
           <p class="muted sm">Your level combines your manager (${'60%'}), the average of your peers and your own view. Peer averages are shown only when enough peers responded to keep them anonymous.</p></section>
@@ -807,6 +939,7 @@
     if (r === 'profiles') return pageProfiles();
     if (r === 'library') return pageLibrary();
     if (r === 'finder') return pageFinder();
+    if (r === 'intel') return pageIntel();
     if (r === 'admin') return pageAdmin();
     if (r === 'settings') return pageSettings();
     if (r === 'person') return pageMy(a);

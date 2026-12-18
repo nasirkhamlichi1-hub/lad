@@ -46,6 +46,7 @@ async function loadState() {
     q('SELECT * FROM competencies ORDER BY id'), q('SELECT * FROM sections ORDER BY id'), q('SELECT * FROM titles ORDER BY rank'),
     q('SELECT * FROM profiles'), q('SELECT * FROM employees WHERE active ORDER BY name'), q('SELECT * FROM interventions ORDER BY id'),
     q('SELECT * FROM idps'), q('SELECT * FROM pulses ORDER BY id'), loadCycles()]);
+  const courses = await q('SELECT * FROM courses ORDER BY provider, title');
   return {
     groups: await setting('groups', []), policy: await setting('policy', defaultPolicy()),
     competencies: competencies.map(c => ({ id: c.id, group: c.group_id, en: c.en, ar: c.ar, def: c.def, levels: c.levels })),
@@ -56,6 +57,7 @@ async function loadState() {
     interventions: interventions.map(i => ({ id: i.id, compId: i.comp_id, from: i.from_level, to: i.to_level, mode: i.mode, text: i.text, evidence: i.evidence, days: i.days, clpd: i.clpd, url: i.url })),
     idps: Object.fromEntries(idps.map(p => [p.employee_id, { ...p.doc, empId: p.employee_id, cycleId: p.cycle_id, status: p.status }])),
     pulses: pulses.map(p => ({ id: p.id, empId: p.employee_id, compId: p.comp_id, v: p.v, date: p.date, note: p.note })),
+    courses: courses.map(c => ({ id: c.id, provider: c.provider, title: c.title, url: c.url || '', compIds: c.comp_ids, from: c.from_level, to: c.to_level, duration: c.duration, language: c.language })),
     cycles, demo: await setting('demo', false),
   };
 }
@@ -118,4 +120,11 @@ async function audit(actor, action, entity, entityId, detail) {
   await q('INSERT INTO audit(actor,action,entity,entity_id,detail) VALUES ($1,$2,$3,$4,$5)', [actor, action, entity, entityId, detail ? JSON.stringify(detail) : null]).catch(() => {});
 }
 
-module.exports = { uid, today, hash, newToken, defaultPolicy, setting, putSetting, loadCycle, loadCycles, loadState, createCycle, results, raterLink, audit, E };
+/* Courses for one competency gap: CLPD first (the Department's own programme), then others, best level match first. */
+function recommend(courses, compId, actual, req) {
+  const step = Math.min(3, Math.max(1, Math.floor((actual || 0) + 1e-9) + 1));
+  return courses.filter(c => (c.compIds || []).includes(compId) && c.to >= Math.min(req, step) && c.from <= step)
+    .sort((a, b) => (b.provider === 'CLPD') - (a.provider === 'CLPD') || Math.abs(a.to - req) - Math.abs(b.to - req)).slice(0, 4);
+}
+
+module.exports = { recommend, uid, today, hash, newToken, defaultPolicy, setting, putSetting, loadCycle, loadCycles, loadState, createCycle, results, raterLink, audit, E };

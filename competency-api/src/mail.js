@@ -27,12 +27,12 @@ function init() {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function wrap(title, paras, cta) {
-  return `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;color:#1d2233">
-  <div style="background:#202A50;color:#fff;padding:18px 22px;border-radius:10px 10px 0 0"><b>Legal Affairs Department</b><br><span style="color:#DCC894">Competency Assessment &amp; Development</span></div>
-  <div style="border:1px solid #e3e5ec;border-top:0;padding:22px;border-radius:0 0 10px 10px"><h2 style="color:#202A50;margin-top:0">${esc(title)}</h2>
+  return `<div style="font-family:Dubai,Segoe UI,Tahoma,sans-serif;max-width:560px;margin:auto;color:#1A171C;background:#F0EDE6;padding:16px">
+  <div style="background:#fff;padding:16px 22px;border:1px solid #E8E8E8;border-bottom:3px solid #9C771F;border-radius:8px 8px 0 0;text-align:right"><img src="https://legal.dubai.gov.ae/assets/govlogo/ladlogo.svg" alt="The Government of Dubai Legal Affairs Department" height="58" style="height:58px"></div>
+  <div style="background:#fff;border:1px solid #E8E8E8;border-top:0;padding:24px;border-radius:0 0 8px 8px"><h2 style="color:#1A171C;margin-top:0">${esc(title)}</h2>
   ${paras.map(p => `<p>${esc(p)}</p>`).join('')}
-  ${cta ? `<p style="margin:26px 0"><a href="${esc(cta.url)}" style="background:#202A50;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">${esc(cta.label)}</a></p><p style="font-size:12px;color:#6b7084">If the button does not work, copy this link: ${esc(cta.url)}</p>` : ''}
-  </div></div>`;
+  ${cta ? `<p style="margin:26px 0"><a href="${esc(cta.url)}" style="background:#9C771F;color:#fff;padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:500">${esc(cta.label)}</a></p><p style="font-size:12px;color:#575757">If the button does not work, copy this link: ${esc(cta.url)}</p>` : ''}
+  </div><p style="font-size:11px;color:#575757;text-align:center">© 2026 The Government of Dubai Legal Affairs Department · 800 523 · legal.dubai.gov.ae</p></div>`;
 }
 
 async function send({ to, subject, title, paras, cta, kind }) {

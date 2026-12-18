@@ -25,6 +25,15 @@ async function seed({ demo }) {
     for (const x of S.titles) await t.q('INSERT INTO titles(id,en,rank) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [x.id, x.en, x.rank]);
     for (const [k, p] of Object.entries(S.profiles)) await t.q('INSERT INTO profiles(key,req,critical) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [k, JSON.stringify(p.req), JSON.stringify(p.critical)]);
     for (const i of S.interventions) await t.q('INSERT INTO interventions(id,comp_id,from_level,to_level,mode,text,evidence,days,clpd) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING', [i.id, i.compId, i.from, i.to, i.mode, i.text, i.evidence, i.days, !!i.clpd]);
+    // Starter catalogue: a LinkedIn Learning search for each competency and a CLPD programme entry for the legal ones.
+    // Replace with specific approved courses in Development library → Courses.
+    const LEGAL = new Set(['C01','C02','C03','C04','C05','C06','C07','C08','C12','C15']);
+    for (const c of S.competencies) {
+      await t.q('INSERT INTO courses(id,provider,title,url,comp_ids,from_level,to_level,duration) VALUES ($1,$2,$3,$4,$5,1,3,$6) ON CONFLICT DO NOTHING',
+        ['LI-' + c.id, 'LinkedIn Learning', 'Courses on ' + c.en, 'https://www.linkedin.com/learning/search?keywords=' + encodeURIComponent(c.en), JSON.stringify([c.id]), 'Self-paced']);
+      if (LEGAL.has(c.id)) await t.q('INSERT INTO courses(id,provider,title,url,comp_ids,from_level,to_level,duration) VALUES ($1,$2,$3,$4,$5,1,3,$6) ON CONFLICT DO NOTHING',
+        ['CLPD-' + c.id, 'CLPD', c.en + ' — CLPD programme', 'https://training.legal.dubai.gov.ae/', JSON.stringify([c.id]), '2 hours']);
+    }
     if (demo) for (const e of S.employees) await t.q('INSERT INTO employees(id,name,email,section_id,title_id,manager_id) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [e.id, e.name, e.email, e.sectionId, e.titleId, e.managerId]);
   });
   if (!demo) return;

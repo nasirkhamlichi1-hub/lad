@@ -27,7 +27,7 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(helmet({
   contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://cdn.jsdelivr.net'], styleSrc: ["'self'", "'unsafe-inline'"],
-    imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"], fontSrc: ["'self'"], frameAncestors: ["'none'"], formAction: ["'self'"] } },
+    imgSrc: ["'self'", 'data:', 'https://legal.dubai.gov.ae'], connectSrc: ["'self'"], fontSrc: ["'self'"], frameAncestors: ["'none'"], formAction: ["'self'"] } },
   crossOriginEmbedderPolicy: false,
 }));
 app.use(compression());
@@ -145,6 +145,11 @@ const COLLECTIONS = {
       return r('INSERT INTO interventions(id,comp_id,from_level,to_level,mode,text,evidence,days,clpd,url) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO UPDATE SET comp_id=$2,from_level=$3,to_level=$4,mode=$5,text=$6,evidence=$7,days=$8,clpd=$9,url=$10',
         [idv(x.id), idv(x.compId), lvl(x.from), lvl(x.to), String(x.mode), str(x.text, 1000) || (() => { throw bad('Activity text is required'); })(), str(x.evidence, 500), Math.max(1, Math.min(730, +x.days || 90)), !!x.clpd, x.url ? str(x.url, 500) : null]); },
     del: (id, r) => r('DELETE FROM interventions WHERE id=$1', [idv(id)]) },
+  courses: {
+    up: (x, r) => { const url = x.url ? str(x.url, 600) : ''; if (url && !/^https:\/\//.test(url)) throw bad('Course links must start with https://');
+      return r('INSERT INTO courses(id,provider,title,url,comp_ids,from_level,to_level,duration,language,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT (id) DO UPDATE SET provider=$2,title=$3,url=$4,comp_ids=$5,from_level=$6,to_level=$7,duration=$8,language=$9,updated_at=now()',
+        [idv(x.id), str(x.provider, 80) || 'Other', str(x.title, 300) || (() => { throw bad('Course title is required'); })(), url || null, JSON.stringify((x.compIds || []).map(idv)), lvl(x.from || 1), lvl(x.to || 3), str(x.duration, 40), str(x.language, 10) || 'EN']); },
+    del: (id, r) => r('DELETE FROM courses WHERE id=$1', [idv(id)]) },
   idps: {
     up: (x, r) => { if (!['draft', 'agreed'].includes(x.status)) throw bad('Invalid plan status');
       const doc = { created: str(x.created, 20), agreedAt: x.agreedAt ? str(x.agreedAt, 20) : null, agreedByEmployee: !!x.agreedByEmployee, agreedByManager: !!x.agreedByManager,
@@ -329,7 +334,7 @@ async function personView(eid, viewer) {
   if (!c) return { ...base, cycle: null };
   const R = D.results(c, st.competencies), x = R[eid], pol = c.snapshot.policy;
   const rows = x.score.rows.map(r => { const L = x.levels[r.compId] || {}, k = comp(r.compId);
-    return { ...r, en: k.en, ar: k.ar, group: k.group, def: k.def, levels: k.levels, src: L.src ? { manager: L.src.manager, self: L.src.self, peer: (L.peer || []).length >= pol.minPeers ? L.src.peer : null, peerCount: (L.peer || []).length } : null }; });
+    return { ...r, en: k.en, ar: k.ar, group: k.group, def: k.def, levels: k.levels, courses: r.shortage > 0 ? D.recommend(st.courses, r.compId, r.actual, r.req) : [], src: L.src ? { manager: L.src.manager, self: L.src.self, peer: (L.peer || []).length >= pol.minPeers ? L.src.peer : null, peerCount: (L.peer || []).length } : null }; });
   const rank = (st.titles.find(t => t.id === e.titleId) || {}).rank || 0;
   const readiness = st.titles.filter(t => t.rank >= rank).sort((a, b) => a.rank - b.rank).map(t => { const p = st.profiles[e.sectionId + '|' + t.id]; if (!p) return null;
     const s = E.scoreProfile(x.levels, p, Object.fromEntries(st.competencies.map(k => [k.id, k.group])), pol);
