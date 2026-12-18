@@ -22,6 +22,10 @@
   const tokenStore = { get: () => { try { return localStorage.getItem('lcad.token'); } catch (e) { return null; } }, set: t => { try { t ? localStorage.setItem('lcad.token', t) : localStorage.removeItem('lcad.token'); } catch (e) {} } };
   async function api(method, path, body) {
     const t = tokenStore.get();
+    if (window.LCAD_DEMO) {
+      try { return await window.LCAD_DEMO.request(method, path, body); }
+      catch (e) { if (e.status === 401 && !path.startsWith('/api/auth') && !path.startsWith('/api/rate')) { tokenStore.set(null); ME = null; location.hash = '#/login'; } throw e; }
+    }
     let r;
     try { r = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...(t ? { authorization: 'Bearer ' + t } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
     catch (e) { throw new Error('Cannot reach the server. Check your connection and try again.'); }
@@ -164,7 +168,7 @@
       <header class="top"><div class="brand"><b>Legal Competency Assessment &amp; Development</b><span class="ar">نظام تقييم وتطوير الكفاءات القانونية</span></div>
         <div class="top-r"><span class="muted sm" id="savestate">All changes saved</span>${S.cycles.length ? `<label class="muted">Cycle</label><select id="cyc">${S.cycles.map(x => `<option value="${x.id}" ${c && x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}<span class="muted">${esc(ME.name || ME.email)}</span><button class="lnk light" data-signout>Sign out</button></div></header>
       <div class="wrap"><nav class="side">${NAV.map(([r, l]) => `<a href="#/${r}" class="${route === r ? 'on' : ''}">${l}</a>`).join('')}
-        ${S.demo ? '<div class="demo">Illustrative demo data. Clear it and load your own under Settings &amp; data.</div>' : ''}</nav>
+        ${window.LCAD_DEMO ? '<div class="demo"><b>Demonstration.</b> Illustrative data, stored on this device only. <button class="lnk" data-signout>Switch view</button></div>' : S.demo ? '<div class="demo">Illustrative demo data. Clear it and load your own under Settings &amp; data.</div>' : ''}</nav>
         <main>${body}</main></div>${FOOT}`;
     const sel = $('#cyc'); if (sel) sel.onchange = () => { S.ui.cycleId = sel.value; save(); router(); };
   }
@@ -765,6 +769,14 @@
   /* ───────────── sign-in ───────────── */
   function authShell(inner) { $('#app').innerHTML = `<div class="rater">${GOV}<header class="rtop"><b>Legal Competency Assessment &amp; Development</b><span>نظام تقييم وتطوير الكفاءات القانونية</span></header><div class="rbody narrow">${inner}</div>${FOOT}</div>`; }
   function pageLogin() {
+    if (window.LCAD_DEMO) {
+      authShell(`<div class="eyebrow">Demonstration</div><h1>Choose a view</h1><p class="muted">Illustrative data only. Everything stays on this device.</p>
+        ${window.LCAD_DEMO.accounts().map(([em, n, d]) => `<button class="rcard demo-acc" data-em="${em}"><div><b>${esc(n)}</b><div class="muted sm">${esc(d)}</div></div><span class="btn">Open</span></button>`).join('')}
+        <p class="muted sm">Raters do not sign in: as HR, open an assessment cycle and choose <b>Open as rater</b>.</p><p><button class="lnk" id="dreset">Reset the demo data</button></p>`);
+      document.querySelectorAll('.demo-acc').forEach(b => b.onclick = async () => { const r = await api('POST', '/api/auth/login', { email: b.dataset.em }); tokenStore.set(r.token); S = null; location.hash = '#/'; await start(); });
+      $('#dreset').onclick = () => { window.LCAD_DEMO.reset(); toast('Demo data reset'); };
+      return;
+    }
     authShell(`<h1>Sign in</h1><p class="muted">Legal Competency Assessment &amp; Development System</p><span class="ar">نظام تقييم وتطوير الكفاءات القانونية</span>
       <form id="lf" class="card"><label>Email<input id="le" type="email" autocomplete="username" required></label><label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
       <div class="actions"><button class="btn" type="submit">Sign in</button><button class="lnk" type="button" id="fg">Forgot password?</button></div><p id="lmsg" class="sm"></p></form>
